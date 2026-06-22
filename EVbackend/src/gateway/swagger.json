@@ -1,0 +1,642 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "EV Super App Microservices Backend API",
+    "version": "1.0.0",
+    "description": "Unified API Documentation for the EV Super App. Includes User Authentication, Vehicle Management, Station discovery, Booking system, and Wallet & Reward management."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "API Gateway Server (Ingress)"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "email": { "type": "string" },
+          "phone": { "type": "string" },
+          "role": { "type": "string" },
+          "walletBalance": { "type": "number" }
+        }
+      },
+      "Vehicle": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["2W", "3W", "4W"] },
+          "model": { "type": "string" },
+          "plateNumber": { "type": "string" },
+          "batteryCapacityKw": { "type": "number" },
+          "connectorType": { "type": "string", "enum": ["CCS2", "CHAdeMO", "Type2", "GB/T"] }
+        }
+      },
+      "Station": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "address": { "type": "string" },
+          "latitude": { "type": "number" },
+          "longitude": { "type": "number" },
+          "rating": { "type": "number" },
+          "status": { "type": "string" },
+          "image": { "type": "string" }
+        }
+      },
+      "Charger": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "stationId": { "type": "integer" },
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["AC", "DC"] },
+          "connectorType": { "type": "string" },
+          "powerRatingKW": { "type": "integer" },
+          "ratePerKwh": { "type": "number" },
+          "status": { "type": "string", "enum": ["available", "charging", "maintenance"] }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "userId": { "type": "integer" },
+          "chargerId": { "type": "integer" },
+          "startTime": { "type": "string", "format": "date-time" },
+          "endTime": { "type": "string", "format": "date-time" },
+          "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled", "completed", "charging"] },
+          "qrCode": { "type": "string" },
+          "totalAmount": { "type": "number" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "User Registration",
+        "tags": ["Auth Service"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "phone", "password"],
+                "properties": {
+                  "name": { "type": "string", "example": "Amit Patel" },
+                  "email": { "type": "string", "example": "amit@example.com" },
+                  "phone": { "type": "string", "example": "9876543211" },
+                  "password": { "type": "string", "example": "password123" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "User created successfully." },
+          "400": { "description": "Invalid input fields." },
+          "409": { "description": "Email or phone already exists." }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "User Login (Generates OTP)",
+        "tags": ["Auth Service"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["loginId", "password"],
+                "properties": {
+                  "loginId": { "type": "string", "example": "9876543211", "description": "Can be email or phone number" },
+                  "password": { "type": "string", "example": "password123" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "OTP generated and returned in response (mocked)." },
+          "401": { "description": "Invalid credentials." }
+        }
+      }
+    },
+    "/auth/verify-otp": {
+      "post": {
+        "summary": "OTP Verification (Issues JWT)",
+        "tags": ["Auth Service"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["phone", "otp"],
+                "properties": {
+                  "phone": { "type": "string", "example": "9876543211" },
+                  "otp": { "type": "string", "example": "123456", "description": "6-digit OTP code received" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "OTP verified, returns JWT access token." },
+          "400": { "description": "Invalid or expired OTP." }
+        }
+      }
+    },
+    "/auth/profile": {
+      "get": {
+        "summary": "Get Logged-in User Profile",
+        "tags": ["Auth Service"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "User profile data",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/User" } }
+            }
+          },
+          "401": { "description": "Unauthorized access." }
+        }
+      },
+      "put": {
+        "summary": "Update Profile Details",
+        "tags": ["Auth Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "Amit Patel Updated" },
+                  "email": { "type": "string", "example": "amitnew@example.com" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Profile updated." }
+        }
+      }
+    },
+    "/auth/health": {
+      "get": {
+        "summary": "Check Auth Service Status",
+        "tags": ["Auth Service"],
+        "responses": {
+          "200": { "description": "Service is healthy." }
+        }
+      }
+    },
+    "/vehicles": {
+      "get": {
+        "summary": "List User's Registered Vehicles",
+        "tags": ["Station & Vehicle Service"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "List of user's vehicles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Vehicle" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add New Vehicle",
+        "tags": ["Station & Vehicle Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "plateNumber", "batteryCapacityKw"],
+                "properties": {
+                  "name": { "type": "string", "example": "Nexon EV Max" },
+                  "type": { "type": "string", "enum": ["2W", "3W", "4W"], "example": "4W" },
+                  "model": { "type": "string", "example": "XZ+" },
+                  "plateNumber": { "type": "string", "example": "DL3CA9999" },
+                  "batteryCapacityKw": { "type": "number", "example": 40.5 },
+                  "connectorType": { "type": "string", "enum": ["CCS2", "CHAdeMO", "Type2", "GB/T"], "example": "CCS2" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Vehicle registered successfully." }
+        }
+      }
+    },
+    "/stations": {
+      "get": {
+        "summary": "List All Charging Stations",
+        "tags": ["Station & Vehicle Service"],
+        "responses": {
+          "200": {
+            "description": "List of stations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Station" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stations/nearby": {
+      "get": {
+        "summary": "Find Nearby Stations (Geospatial)",
+        "tags": ["Station & Vehicle Service"],
+        "parameters": [
+          { "name": "lat", "in": "query", "required": true, "schema": { "type": "number" }, "example": 28.6299 },
+          { "name": "lng", "in": "query", "required": true, "schema": { "type": "number" }, "example": 77.2183 },
+          { "name": "radius", "in": "query", "schema": { "type": "number", "default": 10 }, "example": 15 }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of nearby stations sorted by distance"
+          }
+        }
+      }
+    },
+    "/stations/{id}": {
+      "get": {
+        "summary": "Get Station Details (with Chargers)",
+        "tags": ["Station & Vehicle Service"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Station detailed info including chargers." },
+          "404": { "description": "Station not found." }
+        }
+      }
+    },
+    "/bookings/book": {
+      "post": {
+        "summary": "Book a Charger Time Slot",
+        "tags": ["Booking & Charging Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["chargerId", "startTime", "endTime"],
+                "properties": {
+                  "chargerId": { "type": "integer", "example": 1 },
+                  "startTime": { "type": "string", "format": "date-time", "example": "2026-06-15T10:00:00Z" },
+                  "endTime": { "type": "string", "format": "date-time", "example": "2026-06-15T11:00:00Z" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Booking slot confirmed, QR code generated." },
+          "409": { "description": "Time slot conflict." }
+        }
+      }
+    },
+    "/bookings/scan-qr": {
+      "post": {
+        "summary": "Scan Booking QR Code (Start Charging)",
+        "tags": ["Booking & Charging Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["qrCode"],
+                "properties": {
+                  "qrCode": { "type": "string", "example": "EVAPP_QR_1_D0B1E4FFC286" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "QR code validated, charging session created." }
+        }
+      }
+    },
+    "/bookings/stop": {
+      "post": {
+        "summary": "Stop Active Charging Session",
+        "tags": ["Booking & Charging Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                  "sessionId": { "type": "integer", "example": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Charging session stopped, bill calculated, wallet deducted, rewards credited, invoice generated." }
+        }
+      }
+    },
+    "/bookings/{id}": {
+      "get": {
+        "summary": "Get Booking Details by ID",
+        "tags": ["Booking & Charging Service"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Booking details details." }
+        }
+      }
+    },
+    "/wallets/balance": {
+      "get": {
+        "summary": "Get Wallet Balance & Transactions",
+        "tags": ["Wallet & Billing Service"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Current balance and lists of credits/debits." }
+        }
+      }
+    },
+    "/wallets/transactions": {
+      "get": {
+        "summary": "Get Paginated Transaction History",
+        "tags": ["Wallet & Billing Service"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated list of wallet transactions." }
+        }
+      }
+    },
+    "/wallets/add": {
+      "post": {
+        "summary": "Top-up Wallet Balance",
+        "tags": ["Wallet & Billing Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": { "type": "number", "example": 500 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Wallet balance topped up." }
+        }
+      }
+    },
+    "/wallets/pay": {
+      "post": {
+        "summary": "Pay Directly from Wallet",
+        "tags": ["Wallet & Billing Service"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": { "type": "number", "example": 150 },
+                  "description": { "type": "string", "example": "Manual payment for service" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Payment deducted from wallet successfully." },
+          "400": { "description": "Insufficient wallet balance." }
+        }
+      }
+    },
+    "/wallets/invoice/{id}": {
+      "get": {
+        "summary": "Get Session Invoice Details (legacy)",
+        "tags": ["Wallet & Billing Service"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Detailed breakdown invoice details." }
+        }
+      }
+    },
+    "/wallets/rewards": {
+      "get": {
+        "summary": "Get User Rewards Summary",
+        "tags": ["Rewards"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Total loyalty points balance and reward history." }
+        }
+      }
+    },
+    "/invoices": {
+      "get": {
+        "summary": "List All My Invoices",
+        "tags": ["Invoices"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated list of user invoices with session details." }
+        }
+      }
+    },
+    "/invoices/{id}": {
+      "get": {
+        "summary": "Get Invoice by ID",
+        "tags": ["Invoices"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" }, "example": 1 }
+        ],
+        "responses": {
+          "200": { "description": "Full invoice detail with session info." },
+          "404": { "description": "Invoice not found." }
+        }
+      }
+    },
+    "/invoices/{id}/pdf": {
+      "get": {
+        "summary": "Download Invoice PDF",
+        "tags": ["Invoices"],
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" }, "example": 1 }
+        ],
+        "responses": {
+          "200": { "description": "Returns PDF download link (simulated)." },
+          "404": { "description": "Invoice not found." }
+        }
+      }
+    },
+    "/admin/rewards/award": {
+      "post": {
+        "summary": "Admin — Award Reward Points to a User",
+        "tags": ["Rewards"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userId", "points"],
+                "properties": {
+                  "userId": { "type": "integer", "example": 2 },
+                  "points": { "type": "integer", "example": 100 },
+                  "reason": { "type": "string", "example": "Loyalty bonus for 10 sessions" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Reward points awarded successfully." },
+          "403": { "description": "Admin access required." }
+        }
+      }
+    },
+    "/admin/invoices/generate": {
+      "post": {
+        "summary": "Admin — Manually Generate Invoice for a Session",
+        "tags": ["Invoices"],
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId", "userId", "amount"],
+                "properties": {
+                  "sessionId": { "type": "integer", "example": 5 },
+                  "userId": { "type": "integer", "example": 2 },
+                  "amount": { "type": "number", "example": 320.50 },
+                  "billingAddress": { "type": "string", "example": "123 MG Road, Delhi" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Invoice generated successfully." },
+          "403": { "description": "Admin access required." },
+          "409": { "description": "Invoice already exists for this session." }
+        }
+      }
+    },
+    "/admin/dashboard/stats": {
+      "get": {
+        "summary": "Admin — Platform Overview Stats",
+        "tags": ["Admin Dashboard"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Total users, sessions, revenue, and invoice counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "totalUsers": { "type": "integer" },
+                    "totalSessions": { "type": "integer" },
+                    "activeSessions": { "type": "integer" },
+                    "completedSessions": { "type": "integer" },
+                    "totalInvoices": { "type": "integer" },
+                    "totalRevenue": { "type": "string", "example": "45230.00" }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "description": "Admin access required." }
+        }
+      }
+    },
+    "/admin/dashboard/revenue": {
+      "get": {
+        "summary": "Admin — Daily Revenue (Last 30 Days)",
+        "tags": ["Admin Dashboard"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Day-wise revenue breakdown for the last 30 days." },
+          "403": { "description": "Admin access required." }
+        }
+      }
+    },
+    "/admin/dashboard/sessions-today": {
+      "get": {
+        "summary": "Admin — All Charging Sessions Today",
+        "tags": ["Admin Dashboard"],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "List of all charging sessions started today." },
+          "403": { "description": "Admin access required." }
+        }
+      }
+    }
+  }
+}
